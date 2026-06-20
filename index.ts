@@ -34,6 +34,7 @@ import { startProxy, type RunningProxy } from "./src/proxy.js";
 import { fetchModels, toProviderModels, cheapestModelId, type RawModel } from "./src/models.js";
 import { detectL402Native } from "./src/detect.js";
 import { validate, balanceSats, budgetInfo, closeNwc } from "./src/nwc.js";
+import { getFiatBtcRate } from "@getalby/lightning-tools";
 
 const PROVIDER_ID = "l402";
 
@@ -53,9 +54,25 @@ export default async function (pi: ExtensionAPI): Promise<void> {
   let proxy: RunningProxy | undefined;
 
   // The proxy emits payment progress ("L402: paying N sats …") from any request, not
-  // just during /402-setup. We capture a notify fn from the live session/command ctx
-  // so those lines surface on every query, not only the session where setup ran.
+  // just during /402-setup. We capture a notify fn from the live session/command ctx so
+  // those lines surface on every query, not only the session where setup ran.
   let notify: Notify | undefined;
+
+  // Total sats actually paid this session (settled invoices), shown by /402-status.
+  let sessionSats = 0;
+  // Sats paid for the in-flight request, not yet attributed to an assistant message.
+  let pendingSats = 0;
+  // USD value of one satoshi, fetched once per session so we can express the real
+  // Lightning spend in pi's built-in (USD) footer cost. null until loaded / on failure.
+  let usdPerSat: number | null = null;
+  async function loadFiatRate(): Promise<void> {
+    if (usdPerSat != null) return; // once per session
+    try {
+      usdPerSat = await getFiatBtcRate("usd"); // USD per sat (rate_float / 1e8)
+    } catch {
+      usdPerSat = null; // can't price it — leave pi's own token estimate untouched
+    }
+  }
 
   /** Bring the proxy + provider up for the current config; returns the models. */
   async function activate(preloaded?: RawModel[]) {
@@ -68,6 +85,10 @@ export default async function (pi: ExtensionAPI): Promise<void> {
           useGateway: config!.useGateway,
         }),
         onLog: (m) => notify?.(m, "info"),
+        onPay: (sats) => {
+          sessionSats += sats;
+          pendingSats += sats;
+        },
       });
     }
     const models = toProviderModels(preloaded ?? (await fetchModels(config.upstream)));
@@ -170,9 +191,25 @@ export default async function (pi: ExtensionAPI): Promise<void> {
     return true;
   }
 
-  // Capture a notify fn as soon as a session is live so proxy logs are visible.
+  // Capture a notify fn as soon as a session is live so proxy logs are visible even
+  // when /402-setup wasn't run this session. Also fetch the BTC/USD rate once, so we
+  // can express real sats spent in pi's built-in USD footer cost.
   pi.on("session_start", (_event, ctx) => {
     notify = (m, t) => ctx.ui.notify(m, t);
+    void loadFiatRate();
+  });
+
+  // pi's footer "cost" sums each assistant message's usage.cost (a USD token×price
+  // estimate it computes itself). We can't set that total directly, but message_end
+  // lets us replace the finalized message — so we overwrite its cost with what we
+  // ACTUALLY paid in Lightning for that request (sats → USD via the session rate).
+  pi.on("message_end", (event) => {
+    const msg = event.message;
+    if (msg.role !== "assistant" || pendingSats <= 0 || usdPerSat == null) return;
+    const usd = pendingSats * usdPerSat;
+    pendingSats = 0;
+    msg.usage.cost = { input: 0, output: usd, cacheRead: 0, cacheWrite: 0, total: usd };
+    return { message: msg };
   });
 
   // If already configured, activate on load so `/model` lists the models.
@@ -269,6 +306,7 @@ export default async function (pi: ExtensionAPI): Promise<void> {
         );
       }
       lines.push(
+        `spent:    ${sessionSats} sats this session`,
         `model:    ${ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : "(run /model)"}`,
         `proxy:    ${proxy ? proxy.baseUrl : "not running"}`,
       );

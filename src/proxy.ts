@@ -28,6 +28,8 @@ export interface ProxyDeps {
   getConfig: () => { nwcUrl: string; upstream: string; useGateway: boolean };
   /** Optional progress hook (e.g. notify the user when a request is paid for). */
   onLog?: (msg: string) => void;
+  /** Called once a payment has actually settled, with the amount paid in sats. */
+  onPay?: (sats: number) => void;
 }
 
 export interface RunningProxy {
@@ -159,6 +161,16 @@ async function handle(req: IncomingMessage, res: ServerResponse, deps: ProxyDeps
       deps.onLog?.(`L402: paying ${sats ?? "?"} sats for ${req.url}`);
       try {
         const preimage = await payInvoice(nwcUrl, challenge.invoice);
+        // Payment settled (we have a preimage) — record the real spend. This is a pure
+        // side-effect: a throw here must NEVER reach the catch below, or a successful
+        // payment would be retried and double-spent.
+        if (typeof sats === "number" && Number.isFinite(sats)) {
+          try {
+            deps.onPay?.(sats);
+          } catch {
+            /* reporting failure must not affect the (already settled) payment */
+          }
+        }
         signal.throwIfAborted(); // cancelled while paying — don't bother replaying
         const paidHeaders = new Headers(headers);
         paidHeaders.set("authorization", authHeader(challenge.macaroon, preimage));

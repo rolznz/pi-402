@@ -87,14 +87,17 @@ Restart pi (or `/reload`). You'll get `/402-setup`, `/402-provider`, and `/402-s
    wallet, probes the provider to pick direct-vs-gateway routing, loads the model
    catalog, and lets you pick a default model.
 2. **Chat normally.** Every request pays its own invoice (you'll see
-   `L402: paying N sats …`). Switch models anytime with **`/model`** (provider `l402`).
+   `L402: paying N sats …`), and pi's footer **cost** reflects what you actually paid:
+   the sats spent on each request are converted to USD (BTC/USD rate fetched once at
+   session start) and written into that request's cost. Switch models anytime with
+   **`/model`** (provider `l402`).
 3. **`/402-provider`** — switch to a different provider without redoing setup. Keeps
    your connected wallet; just re-pick from the list (or Custom URL), then it reloads
    the model catalog and re-probes direct-vs-gateway routing. Switch models afterward
    with `/model`.
-4. **`/402-status`** — show provider, routing (direct/gateway), wallet balance, current
-   model, proxy URL — plus the NWC connection's spending budget (remaining / total /
-   period) when it has one.
+4. **`/402-status`** — show provider, routing (direct/gateway), wallet balance, sats
+   spent this session, current model, proxy URL — plus the NWC connection's spending
+   budget (remaining / total / period) when it has one.
 
 ## Spending limits
 
