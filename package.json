@@ -1,0 +1,35 @@
+{
+  "name": "pi-402",
+  "version": "0.1.0",
+  "description": "Pi Agent 402 extension: pay-per-request access to OpenAI-compatible inference providers that support 402 payment protocols (L402, x402, MPP), settled over a Nostr Wallet Connect (NWC) Lightning wallet.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist"
+  ],
+  "pi": {
+    "extensions": [
+      "dist/index.js"
+    ],
+    "image": "https://github.com/rolznz/pi-402/raw/master/media/screenshot.png"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepare": "node scripts/build.mjs",
+    "prepublishOnly": "npm run typecheck && node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "e2e": "tsx --env-file=.env.test scripts/e2e.ts",
+    "models": "tsx --env-file=.env.test scripts/e2e.ts --models-only"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^0.79.7",
+    "@getalby/lightning-tools": "^8.1.0",
+    "@getalby/sdk": "^8.0.3",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.1",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  }
+}

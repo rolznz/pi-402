@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "skills": {
+    "alby-bitcoin-builder": {
+      "source": "getAlby/builder-skill",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "a2bcfeb6f7cb944be8bc9f04caf1cfa9a1085cdac3cf610830bd574b4e727595"
+    },
+    "alby-bitcoin-payments": {
+      "source": "getalby/payments-skill",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "1731b772759e54e497fbea8d84de1a84e867e3d37274a1eeb1787c2fa81a72ec"
+    }
+  }
+}
