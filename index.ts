@@ -33,7 +33,7 @@ import {
 import { startProxy, type RunningProxy } from "./src/proxy.js";
 import { fetchModels, toProviderModels, cheapestModelId, type RawModel } from "./src/models.js";
 import { detectL402Native } from "./src/detect.js";
-import { validate, balanceSats, closeNwc } from "./src/nwc.js";
+import { validate, balanceSats, budgetInfo, closeNwc } from "./src/nwc.js";
 
 const PROVIDER_ID = "l402";
 
@@ -207,8 +207,12 @@ export default async function (pi: ExtensionAPI): Promise<void> {
         ctx.ui.notify(`NWC connection failed: ${err}`, "error");
         return;
       }
-      const bal = await balanceSats(secret);
-      ctx.ui.notify(`Wallet connected — ${bal ?? "?"} sats.`, "info");
+      const [bal, budget] = await Promise.all([balanceSats(secret), budgetInfo(secret)]);
+      const budgetNote = budget
+        ? ` Budget: ${budget.remainingSats}/${budget.totalSats} sats` +
+          `${budget.renewalPeriod !== "never" ? `/${budget.renewalPeriod}` : ""} left.`
+        : "";
+      ctx.ui.notify(`Wallet connected — ${bal ?? "?"} sats.${budgetNote}`, "info");
 
       // Pick a known provider, or enter a custom full URL.
       const picked = await promptProvider(ctx);
@@ -247,14 +251,27 @@ export default async function (pi: ExtensionAPI): Promise<void> {
         ctx.ui.notify("pi-402 not configured — run /402-setup", "warning");
         return;
       }
-      const bal = await balanceSats(config.nwcUrl);
+      const [bal, budget] = await Promise.all([
+        balanceSats(config.nwcUrl),
+        budgetInfo(config.nwcUrl),
+      ]);
       const lines = [
         `provider: ${config.upstream}`,
         `routing:  ${config.useGateway ? `via gateway (${GATEWAY})` : "direct (provider is L402-native)"}`,
         `wallet:   ${bal != null ? `${bal} sats` : "unreachable"}`,
+      ];
+      // Only show a budget line when the NWC connection actually has one.
+      if (budget) {
+        const period = budget.renewalPeriod !== "never" ? `/${budget.renewalPeriod}` : "";
+        lines.push(
+          `budget:   ${budget.remainingSats} sats left of ${budget.totalSats}${period} ` +
+            `(${budget.usedSats} used)`,
+        );
+      }
+      lines.push(
         `model:    ${ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : "(run /model)"}`,
         `proxy:    ${proxy ? proxy.baseUrl : "not running"}`,
-      ];
+      );
       ctx.ui.notify(`pi-402 status\n${lines.join("\n")}`, "info");
     },
   });

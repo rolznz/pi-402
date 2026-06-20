@@ -34,6 +34,48 @@ export async function balanceSats(nwcUrl: string): Promise<number | null> {
   }
 }
 
+export interface NwcBudget {
+  /** Spending cap for the current period, in sats. */
+  totalSats: number;
+  /** Already spent this period, in sats. */
+  usedSats: number;
+  /** Remaining this period, in sats. */
+  remainingSats: number;
+  /** How the cap resets: "daily" | "weekly" | "monthly" | "yearly" | "never". */
+  renewalPeriod: string;
+  /** Unix seconds when the budget next resets, if the wallet reports it. */
+  renewsAt?: number;
+}
+
+/**
+ * Read the NWC connection's spending budget, if it has one. Returns null when the
+ * connection has no budget set, or when the wallet doesn't support `get_budget`
+ * (the method is optional in NIP-47). NIP-47 reports amounts in millisats.
+ */
+export async function budgetInfo(nwcUrl: string): Promise<NwcBudget | null> {
+  try {
+    const res = (await getClient(nwcUrl).getBudget()) as {
+      total_budget?: number;
+      used_budget?: number;
+      renewal_period?: string;
+      renews_at?: number;
+    };
+    // A connection with no budget answers with an empty object.
+    if (!res || typeof res.total_budget !== "number") return null;
+    const totalSats = Math.floor(res.total_budget / 1000);
+    const usedSats = Math.floor(Number(res.used_budget ?? 0) / 1000);
+    return {
+      totalSats,
+      usedSats,
+      remainingSats: Math.max(0, totalSats - usedSats),
+      renewalPeriod: res.renewal_period ?? "never",
+      renewsAt: typeof res.renews_at === "number" ? res.renews_at : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Validate a connection string by opening it and reading wallet info. Returns an
  * error message on failure (so /402-setup can show it), or null on success.

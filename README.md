@@ -93,7 +93,8 @@ Restart pi (or `/reload`). You'll get `/402-setup`, `/402-provider`, and `/402-s
    the model catalog and re-probes direct-vs-gateway routing. Switch models afterward
    with `/model`.
 4. **`/402-status`** — show provider, routing (direct/gateway), wallet balance, current
-   model, proxy URL.
+   model, proxy URL — plus the NWC connection's spending budget (remaining / total /
+   period) when it has one.
 
 ## Spending limits
 
